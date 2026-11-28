@@ -21,9 +21,9 @@ public sealed class MainForm : Form
     const string DefaultTitle = "ADIVINA LA PALABRA CON 2 FOTOS";
     readonly BufferedPanel stage = new();
     readonly Panel startScreen = new(), winnerScreen = new();
-    readonly System.Windows.Forms.Timer ledAnimation = new() { Interval = 80 };
+    readonly System.Windows.Forms.Timer ledAnimation = new() { Interval = 120 };
     string ledMessage = DefaultTitle; string? activeTeam; int ledPhase, ledTick;
-    readonly System.Windows.Forms.Timer countdown = new() { Interval = 50 };
+    readonly System.Windows.Forms.Timer countdown = new() { Interval = 100 };
     readonly SpeechSynthesizer speech = new();
     WaveOutEvent? player;
     AudioFileReader? audio;
@@ -484,14 +484,32 @@ public sealed class MainForm : Form
         try
         {
             if (!File.Exists(path)) return null;
+
+            // Reduce la imagen ANTES de buscar los píxeles transparentes.
+            // Las fotos originales pueden medir miles de píxeles y ocupar varios MB;
+            // analizarlas completas bloqueaba la interfaz al cambiar de escena.
             using var src = Image.FromFile(path);
-            using var bmp = new Bitmap(src.Width, src.Height, PixelFormat.Format32bppArgb);
-            using (var g0 = Graphics.FromImage(bmp)) g0.DrawImage(src, 0, 0, src.Width, src.Height);
-            var box = OpaqueBounds(bmp);
-            float k = Math.Min(1f, 1200f / Math.Max(box.Width, box.Height));
-            var result = new Bitmap(Math.Max(1, (int)(box.Width * k)), Math.Max(1, (int)(box.Height * k)), PixelFormat.Format32bppPArgb);
-            using var g = Graphics.FromImage(result); g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(bmp, new Rectangle(0, 0, result.Width, result.Height), box, GraphicsUnit.Pixel);
+            float scale = Math.Min(1f, 1200f / Math.Max(src.Width, src.Height));
+            int width = Math.Max(1, (int)Math.Round(src.Width * scale));
+            int height = Math.Max(1, (int)Math.Round(src.Height * scale));
+
+            using var reduced = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+            using (var gr = Graphics.FromImage(reduced))
+            {
+                gr.CompositingMode = CompositingMode.SourceCopy;
+                gr.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                gr.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                gr.DrawImage(src, new Rectangle(0, 0, width, height));
+            }
+
+            var box = OpaqueBounds(reduced);
+            var result = new Bitmap(Math.Max(1, box.Width), Math.Max(1, box.Height), PixelFormat.Format32bppPArgb);
+            using (var gr = Graphics.FromImage(result))
+            {
+                gr.CompositingMode = CompositingMode.SourceCopy;
+                gr.DrawImage(reduced, new Rectangle(0, 0, result.Width, result.Height),
+                    box, GraphicsUnit.Pixel);
+            }
             return result;
         }
         catch { return null; }
