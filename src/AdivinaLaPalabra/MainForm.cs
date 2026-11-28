@@ -406,18 +406,20 @@ public sealed class MainForm : Form
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
         if (activeTeam != null)
         {
-            // Focos recorriendo el contorno completo, en el color del equipo que ganó el pulsador.
+            // Reutiliza un solo pincel para los focos y reduce la creación de objetos GDI en cada repintado.
             int n = 64, inset = 13;
+            using var bulb = new SolidBrush(Color.White);
+            int pos = (ledTick * 2) % n;
             for (int i = 0; i < n; i++)
             {
-                int pos = (ledTick * 2) % n; double t = ((i - pos + n) % n) / (double)n * 4.0;
+                double t = ((i - pos + n) % n) / (double)n * 4.0;
                 float x, y;
                 if (t < 1) { x = inset + (bounds.Width - inset * 2) * (float)t; y = inset; }
                 else if (t < 2) { x = bounds.Width - inset; y = inset + (bounds.Height - inset * 2) * (float)(t - 1); }
                 else if (t < 3) { x = bounds.Width - inset - (bounds.Width - inset * 2) * (float)(t - 2); y = bounds.Height - inset; }
                 else { x = inset; y = bounds.Height - inset - (bounds.Height - inset * 2) * (float)(t - 3); }
                 int d = (i - pos + n) % n; int alpha = d < 10 ? 255 - d * 20 : 60;
-                using var bulb = new SolidBrush(activeTeam == "red" ? Color.FromArgb(alpha, 255, 35, 20) : Color.FromArgb(alpha, 20, 145, 255));
+                bulb.Color = activeTeam == "red" ? Color.FromArgb(alpha, 255, 35, 20) : Color.FromArgb(alpha, 20, 145, 255);
                 g.FillEllipse(bulb, x - 6, y - 6, 12, 12);
             }
         }
@@ -926,7 +928,11 @@ public sealed class MainForm : Form
         var closeGame = new Button { Text = "CERRAR JUEGO", Width = 190, Height = 48, Left = 390, Top = 7, BackColor = Color.Firebrick, ForeColor = Color.White, Font = new Font("Arial Black", 11) };
         closeGame.Click += (_, _) => { f.Close(); Close(); };
         footer.Controls.Add(leave); footer.Controls.Add(closeGame); f.Controls.Add(footer); footer.BringToFront();
-        f.FormClosed += (_, _) => settingsOpen = false; f.ShowDialog(this);
+        f.FormClosed += (_, _) => settingsOpen = false;
+        // Evita repintar la pantalla de juego mientras se construye y utiliza el menú modal.
+        ledAnimation.Stop();
+        try { f.ShowDialog(this); }
+        finally { if (!IsDisposed && !Disposing) ledAnimation.Start(); }
     }
     void EditScene(int index, Form owner)
     {
