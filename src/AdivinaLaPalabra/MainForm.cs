@@ -724,7 +724,11 @@ public sealed class MainForm : Form
         var logoButton = new Button { Text = "SELECCIONAR LOGOTIPO PNG", Width = 590, Height = 55 }; logoButton.Click += (_, _) => { using var d = new OpenFileDialog { Filter = "Imagen PNG|*.png" }; if (d.ShowDialog(f) == DialogResult.OK) { logoPath = CopyToData(d.FileName, "logo-desafios-locos.png"); SetImageLogo(); logoButton.Text = "LOGOTIPO SELECCIONADO: " + Path.GetFileName(d.FileName); } }; logoPanel.Controls.Add(logoButton);
         var scenePanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(18), AutoScroll = true, WrapContents = false }; scenesTab.Controls.Add(scenePanel);
         scenePanel.Controls.Add(new Label { Text = "ADMINISTRAR FONDOS, FOTOGRAFÍAS Y RESPUESTAS", AutoSize = true, ForeColor = Color.Gold, Font = new Font("Arial Black", 12) });
-        for (int i = 0; i < scenes.Count; i++) { int n = i; var b = new Button { Text = "EDITAR ESCENA " + (i + 1), Width = 590, Height = 42 }; b.Click += (_, _) => EditScene(n, f); scenePanel.Controls.Add(b); }
+        scenePanel.Controls.Add(new Label { Text = "Selecciona el número de juego que deseas modificar:", AutoSize = true, ForeColor = Color.White, Margin = new Padding(3, 14, 3, 4) });
+        var sceneNumber = new NumericUpDown { Minimum = 1, Maximum = Math.Max(1, scenes.Count), Value = Math.Clamp(currentScene + 1, 1, Math.Max(1, scenes.Count)), Width = 140, Font = new Font("Arial Black", 18) };
+        var editSelectedScene = new Button { Text = "EDITAR JUEGO SELECCIONADO", Width = 590, Height = 48, BackColor = Color.DodgerBlue, ForeColor = Color.White };
+        editSelectedScene.Click += (_, _) => EditScene((int)sceneNumber.Value - 1, f);
+        scenePanel.Controls.Add(sceneNumber); scenePanel.Controls.Add(editSelectedScene);
         var add = new Button { Text = "+ AGREGAR NUEVA ESCENA", Width = 590, Height = 48, BackColor = Color.LimeGreen }; add.Click += (_, _) => { scenes.Add(new Scene { Answer = "Nueva respuesta" }); f.Close(); ShowScene(scenes.Count - 1, false); OpenSettings(); }; scenePanel.Controls.Add(add);
         var buzzerPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(22), WrapContents = false, AutoScroll = true };
         buzzersTab.Controls.Add(buzzerPanel);
@@ -777,16 +781,13 @@ public sealed class MainForm : Form
         var answersPanel = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, Padding = new Padding(14), AutoScroll = true, WrapContents = false };
         answersTab.Controls.Add(answersPanel);
         answersPanel.Controls.Add(new Label { Text = "CORRIGE EL NOMBRE DE CADA RESPUESTA Y PRESIONA GUARDAR", AutoSize = true, ForeColor = Color.Gold, Font = new Font("Arial Black", 11), Margin = new Padding(3, 4, 3, 10) });
-        var answerBoxes = new List<TextBox>();
-        for (int i = 0; i < scenes.Count; i++)
-        {
-            var row = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, AutoSize = true, WrapContents = false, Margin = new Padding(0, 2, 0, 2) };
-            row.Controls.Add(new Label { Text = (i + 1) + ".", Width = 40, TextAlign = ContentAlignment.MiddleRight, ForeColor = Color.White, Height = 28 });
-            var tb = new TextBox { Text = scenes[i].Answer, Width = 480, Font = new Font("Arial", 12, FontStyle.Bold) };
-            answerBoxes.Add(tb); row.Controls.Add(tb); answersPanel.Controls.Add(row);
-        }
-        var saveAnswers = new Button { Text = "GUARDAR RESPUESTAS CORREGIDAS", Width = 540, Height = 46, BackColor = Color.LimeGreen, ForeColor = Color.Black, Font = new Font("Arial Black", 10), Margin = new Padding(3, 12, 3, 4) };
-        saveAnswers.Click += (_, _) => { for (int i = 0; i < answerBoxes.Count && i < scenes.Count; i++) scenes[i].Answer = answerBoxes[i].Text.Trim(); if (SaveConfig()) { MessageBox.Show(f, "¡Respuestas corregidas y guardadas!", "Desafíos Locos", MessageBoxButtons.OK, MessageBoxIcon.Information); } if (currentScene < scenes.Count && answerRevealed) answerText = scenes[currentScene].Answer.ToLowerInvariant(); else if (currentScene < scenes.Count) answerText = scenes[currentScene].Answer; stage.Invalidate(); };
+        answersPanel.Controls.Add(new Label { Text = "Selecciona el número del juego y corrige solamente esa respuesta:", AutoSize = true, ForeColor = Color.White, Margin = new Padding(3, 12, 3, 4) });
+        var answerSceneNumber = new NumericUpDown { Minimum = 1, Maximum = Math.Max(1, scenes.Count), Value = Math.Clamp(currentScene + 1, 1, Math.Max(1, scenes.Count)), Width = 140, Font = new Font("Arial Black", 18) };
+        var answerBox = new TextBox { Text = scenes.Count > 0 ? scenes[Math.Clamp(currentScene, 0, scenes.Count - 1)].Answer : "", Width = 480, Font = new Font("Arial", 14, FontStyle.Bold) };
+        answerSceneNumber.ValueChanged += (_, _) => { int selected = (int)answerSceneNumber.Value - 1; if (selected >= 0 && selected < scenes.Count) answerBox.Text = scenes[selected].Answer; };
+        answersPanel.Controls.Add(answerSceneNumber); answersPanel.Controls.Add(answerBox);
+        var saveAnswers = new Button { Text = "GUARDAR ESTA RESPUESTA", Width = 540, Height = 46, BackColor = Color.LimeGreen, ForeColor = Color.Black, Font = new Font("Arial Black", 10), Margin = new Padding(3, 12, 3, 4) };
+        saveAnswers.Click += (_, _) => { int selected = (int)answerSceneNumber.Value - 1; if (selected >= 0 && selected < scenes.Count) scenes[selected].Answer = answerBox.Text.Trim(); if (SaveConfig()) MessageBox.Show(f, "¡Respuesta corregida y guardada!", "Desafíos Locos", MessageBoxButtons.OK, MessageBoxIcon.Information); if (selected == currentScene && selected < scenes.Count) { answerText = answerRevealed ? scenes[selected].Answer.ToLowerInvariant() : scenes[selected].Answer; stage.Invalidate(); } };
         answersPanel.Controls.Add(saveAnswers);
         var reloadScenes = new Button { Text = "RECARGAR ESCENAS ORIGINALES DEL JUEGO", Width = 540, Height = 40, BackColor = Color.Goldenrod, ForeColor = Color.Black, Font = new Font("Arial Black", 9) };
         reloadScenes.Click += (_, _) => { if (MessageBox.Show(f, "Se borrarán las escenas personalizadas y se cargarán otra vez las incluidas con el juego. ¿Continuar?", "Desafíos Locos", MessageBoxButtons.YesNo) != DialogResult.Yes) return; scenes.Clear(); LoadBundledScenes(); if (scenes.Count == 0) scenes.Add(new Scene { Answer = "AGUAFIESTAS" }); SaveConfig(); f.Close(); ShowScene(0, false); OpenSettings(); };
